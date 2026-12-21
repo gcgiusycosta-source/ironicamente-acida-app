@@ -69,12 +69,15 @@ select{max-width:48%;font-size:16px}
 </main>
 <script>
 function grade(data){
- // Warm Film 3.1. Input is a strip of original, ungraded RGBA pixels.
- const curve=new Float32Array(256), warmth=new Float32Array(256);
+ // Warm Film 3.2. Input is a strip of original, ungraded RGBA pixels.
+ const curve=new Float32Array(256), warmth=new Float32Array(256), depth=new Float32Array(256), cream=new Float32Array(256);
  for(let i=0;i<256;i++){
   const m=Math.sin(Math.PI*i/255);
   curve[i]=5+.951*i-19*m;
   warmth[i]=.32+.68*m;
+  depth[i]=6.5*m+1.5*(1-i/255);
+  const x=Math.max(0,Math.min(1,(i-30)/200));
+  cream[i]=x*x*(3-2*x);
  }
  // Gentle, zero-mean monochrome grain. Repeatable for each 256-row strip.
  let seed=87391;
@@ -87,14 +90,17 @@ function grade(data){
   const mask=Math.min(1,Math.max(0,Math.min(a+5,d+5)/18),chroma/36);
   const orange=mask*Math.max(0,1-Math.abs(a-d)/(chroma+1));
   const protect=mask*Math.min(1,Math.max(0,Math.min(a,d)*5/(chroma+1)));
-  const sat=1.055-.11*mask-.08*orange-.065*protect;
+  // Restrict extra contrast and amber to avoid pushing skin tones towards orange.
+  const blend=1-.94*protect;
+  const sat=1.055-.11*mask-.08*orange-.065*protect+.105*blend+.018*protect;
+  const light=cream[y]*blend;
   const k=warmth[y]*(1-.72*protect);
   seed=(Math.imul(seed,1664525)+1013904223)>>>0;
   const grain=((seed>>>16)/65536-.5)*3.2;
-  const v=curve[y]+grain+protect*4;
-  data[p]=v+(r-y)*sat+5*k;
-  data[p+1]=v+(g-y)*sat-.6*k;
-  data[p+2]=v+(b-y)*sat-7*k;
+  const v=curve[y]+grain+protect*4-depth[y]*blend;
+  data[p]=v+(r-y)*sat+5*k+3*light;
+  data[p+1]=v+(g-y)*sat-.6*k-3.3*light;
+  data[p+2]=v+(b-y)*sat-7*k-14*light;
  }
 }
 const $=id=>document.getElementById(id);
