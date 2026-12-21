@@ -69,20 +69,32 @@ select{max-width:48%;font-size:16px}
 </main>
 <script>
 function grade(data){
- // Warm shoulder and cool black point. Keep highlights below clipping.
- const shadow=[],warm=[],curve=[];
+ // Warm Film 3.1. Input is a strip of original, ungraded RGBA pixels.
+ const curve=new Float32Array(256), warmth=new Float32Array(256);
  for(let i=0;i<256;i++){
-  shadow[i]=Math.max(0,1-i/132)**2;
-  warm[i]=Math.min(1,Math.max(0,(i-45)/145));
-  curve[i]=i*.94-27*Math.sin(Math.PI*i/255)+3;
+  const m=Math.sin(Math.PI*i/255);
+  curve[i]=5+.951*i-19*m;
+  warmth[i]=.32+.68*m;
  }
+ // Gentle, zero-mean monochrome grain. Repeatable for each 256-row strip.
+ let seed=87391;
  for(let p=0;p<data.length;p+=4){
-  const r=data[p],g=data[p+1],b=data[p+2],y=(54*r+183*g+19*b)>>8;
-  const s=shadow[y],w=warm[y],v=curve[y],sat=1.19+.13*w;
-  const cool=Math.max(0,Math.min(1,(g-r)/24));
-  data[p]=v+(r-y)*sat+7*w-7*cool+3*s-13*Math.sin(Math.PI*y/255)*(1-w);
-  data[p+1]=v+(g-y)*sat+15*s+3*cool-3*w;
-  data[p+2]=v+(b-y)*sat+15*s-23*w+6*cool;
+  const r=data[p],g=data[p+1],b=data[p+2];
+  const y=(54*r+183*g+19*b)>>8;
+  const chroma=Math.max(r,g,b)-Math.min(r,g,b);
+  const a=r-g,d=g-b;
+  // Feather the correction between red, orange and yellow, including warm skin.
+  const mask=Math.min(1,Math.max(0,Math.min(a+5,d+5)/18),chroma/36);
+  const orange=mask*Math.max(0,1-Math.abs(a-d)/(chroma+1));
+  const protect=mask*Math.min(1,Math.max(0,Math.min(a,d)*5/(chroma+1)));
+  const sat=1.055-.11*mask-.08*orange-.065*protect;
+  const k=warmth[y]*(1-.72*protect);
+  seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+  const grain=((seed>>>16)/65536-.5)*3.2;
+  const v=curve[y]+grain+protect*4;
+  data[p]=v+(r-y)*sat+5*k;
+  data[p+1]=v+(g-y)*sat-.6*k;
+  data[p+2]=v+(b-y)*sat-7*k;
  }
 }
 const $=id=>document.getElementById(id);
