@@ -1,1 +1,0 @@
-const COMPANION_VERSION='20.7';
