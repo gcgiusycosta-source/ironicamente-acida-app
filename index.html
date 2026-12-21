@@ -69,38 +69,33 @@ select{max-width:48%;font-size:16px}
 </main>
 <script>
 function grade(data){
- // Warm Film 3.2. Input is a strip of original, ungraded RGBA pixels.
- const curve=new Float32Array(256), warmth=new Float32Array(256), depth=new Float32Array(256), cream=new Float32Array(256);
- for(let i=0;i<256;i++){
-  const m=Math.sin(Math.PI*i/255);
-  curve[i]=5+.951*i-19*m;
-  warmth[i]=.32+.68*m;
-  depth[i]=6.5*m+1.5*(1-i/255);
-  const x=Math.max(0,Math.min(1,(i-30)/200));
-  cream[i]=x*x*(3-2*x);
+ // Acida NYC 3.3. Separate curves for shadows, warm paper and highlights.
+ const knots=[[0,6,9,10],[28,12,17,17],[55,28,30,27],[90,69,55,43],
+ [130,113,90,70],[170,160,130,103],[210,202,169,139],[240,228,200,175],[255,246,225,206]];
+ const lut=new Float32Array(768);
+ for(let i=1;i<knots.length;i++){
+  const a=knots[i-1],b=knots[i];
+  for(let j=a[0];j<=b[0];j++)for(let k=1;k<=3;k++)
+   lut[j*3+k-1]=a[k]+(b[k]-a[k])*(j-a[0])/(b[0]-a[0]);
  }
- // Gentle, zero-mean monochrome grain. Repeatable for each 256-row strip.
  let seed=87391;
+ const unit=x=>Math.min(1,Math.max(0,x));
  for(let p=0;p<data.length;p+=4){
-  const r=data[p],g=data[p+1],b=data[p+2];
-  const y=(54*r+183*g+19*b)>>8;
-  const chroma=Math.max(r,g,b)-Math.min(r,g,b);
-  const a=r-g,d=g-b;
-  // Feather the correction between red, orange and yellow, including warm skin.
-  const mask=Math.min(1,Math.max(0,Math.min(a+5,d+5)/18),chroma/36);
-  const orange=mask*Math.max(0,1-Math.abs(a-d)/(chroma+1));
-  const protect=mask*Math.min(1,Math.max(0,Math.min(a,d)*5/(chroma+1)));
-  // Restrict extra contrast and amber to avoid pushing skin tones towards orange.
-  const blend=1-.94*protect;
-  const sat=1.055-.11*mask-.08*orange-.065*protect+.105*blend+.018*protect;
-  const light=cream[y]*blend;
-  const k=warmth[y]*(1-.72*protect);
+  const r=data[p],g=data[p+1],b=data[p+2],y=(54*r+183*g+19*b)>>8;
+  const a=r-g,d=g-b,chroma=Math.max(r,g,b)-Math.min(r,g,b);
+  const mid=unit((y-44)/74)*unit((252-y)/47);
+  const skin=unit((a-10)/29)*unit((d+3)/18)*unit((a-0.58*d+4)/19)*unit((164-chroma)/50)*mid;
+  const cool=unit((Math.max(g,b)-r+3)/35);
+  const red=unit((a-25)/60)*unit((12-d)/32);
+  const weight=Math.max(skin*.87,cool*.94,red*.84,unit((chroma-55)/75)*.74);
+  const neutral=lut[y*3+1]+mid*9;
+  const sat=(1.03-.17*skin-.06*red-.275*unit((chroma-95)/90))*(.48+.52*unit((y-10)/90));
   seed=(Math.imul(seed,1664525)+1013904223)>>>0;
-  const grain=((seed>>>16)/65536-.5)*3.2;
-  const v=curve[y]+grain+protect*4-depth[y]*blend;
-  data[p]=v+(r-y)*sat+5*k+3*light;
-  data[p+1]=v+(g-y)*sat-.6*k-3.3*light;
-  data[p+2]=v+(b-y)*sat-7*k-14*light;
+  const grain=((seed>>>16)/65536-.5)*4;
+  const v=neutral*weight+grain+skin*6;
+  data[p]=lut[3*y]*(1-weight)+v+(r-y)*sat;
+  data[p+1]=lut[3*y+1]*(1-weight)+v+(g-y)*sat+cool*5;
+  data[p+2]=lut[3*y+2]*(1-weight)+v+(b-y)*sat+red*1;
  }
 }
 const $=id=>document.getElementById(id);
